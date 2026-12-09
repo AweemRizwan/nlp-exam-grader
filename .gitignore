@@ -1,0 +1,12 @@
+# Local virtual environment (machine-specific, ~1.5 GB)
+venv/
+
+# Teacher password - never commit
+.streamlit/secrets.toml
+
+# Exam data: student names, roll numbers and answers
+exam_workspace.db
+
+# Generated files
+__pycache__/
+.pytest_cache/
