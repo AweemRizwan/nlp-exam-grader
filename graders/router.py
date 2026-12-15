@@ -21,7 +21,10 @@ def grade_answer(question_type: str, student_response: str | None, reference_dat
     ref: dict[str, Any] = json.loads(reference_data) if isinstance(reference_data, str) else reference_data
     response = student_response or ""
 
-    if not response.strip():
+    if question_type == "CODE":  # grade_code handles blanks and refuses to run when disabled
+        from graders.code_grader import grade_code
+        out = grade_code(response, ref.get("reference_code", ""), ref.get("test_cases", []), max_marks)
+    elif not response.strip():
         out = result(0.0, 1.0, "No answer submitted.")
     elif question_type == "TEXT":
         from graders.text_grader import grade_text  # lazy: avoids importing torch for other types
@@ -29,9 +32,6 @@ def grade_answer(question_type: str, student_response: str | None, reference_dat
     elif question_type == "TREE":
         from graders.tree_grader import grade_tree
         out = grade_tree(response, ref["reference_tree"], max_marks)
-    elif question_type == "CODE":
-        from graders.code_grader import grade_code
-        out = grade_code(response, ref.get("reference_code", ""), ref.get("test_cases", []), max_marks)
     elif question_type == "DIAGRAM":
         from graders.diagram_grader import grade_diagram
         out = grade_diagram(response, ref["reference_edges"], max_marks)

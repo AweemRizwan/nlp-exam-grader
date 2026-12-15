@@ -59,7 +59,31 @@ def test_teacher_wrong_then_right_password_then_logout(app):
     assert len(at.tabs) == 0 and "Enter as Student" in [b.label for b in at.button]
 
 
-def test_teacher_locked_without_secret(app):
+def test_code_questions_hidden_in_public_build(app, tmp_path):
+    app.secrets["teacher_password"] = "s3cret"
+    at = app.run()  # seeds the demo exam (without CODE)
+    exam_id = db.list_exams()[0]["id"]
+    # A CODE question left over from an older DB must not crash or be answerable.
+    with db.get_conn() as conn:
+        conn.execute(
+            "INSERT INTO questions (exam_id, question_type, prompt, reference_data, max_marks)"
+            " VALUES (?, 'CODE', 'Write code', '{}', 2)", (exam_id,))
+
+    at = _button(at, "Enter as Student").click().run()
+    assert not at.exception
+    assert any("Not available in the public version" in i.value for i in at.info)
+    assert [t.label for t in at.text_area] == ["Your answer"]  # TEXT only, no code box
+
+    at = _button(at, "Switch role / Log out").click().run()
+    at = _login(at, "s3cret")
+    assert not at.exception
+    qtype = next(s for s in at.selectbox if s.label == "Question type")
+    assert qtype.options == ["TEXT", "TREE", "DIAGRAM"]
+    assert any("Not available in the public version" in w.value for w in at.warning)
+
+
+def test_teacher_locked_without_secret(app, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)  # don't pick up the developer's real .streamlit/secrets.toml
     at = app.run()
     assert not at.exception
     assert "Unlock" not in [b.label for b in at.button]

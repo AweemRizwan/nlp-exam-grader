@@ -28,6 +28,7 @@ from sklearn.metrics import cohen_kappa_score
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from database.db_manager import DEMO_QUESTIONS  # noqa: E402
+from graders.code_grader import ENABLE_CODE_QUESTIONS  # noqa: E402
 from graders.router import grade_answer  # noqa: E402
 
 REF = {qtype: (ref, marks) for qtype, _, ref, marks in DEMO_QUESTIONS}
@@ -75,7 +76,8 @@ def load(csv_path: str | None) -> pd.DataFrame:
         return pd.read_csv(csv_path)
     return pd.DataFrame(
         [{"question_type": t, "reference_data": REF[t][0], "max_marks": REF[t][1],
-          "student_response": resp, "human_score": human} for t, resp, human in SAMPLES]
+          "student_response": resp, "human_score": human} for t, resp, human in SAMPLES
+         if ENABLE_CODE_QUESTIONS or t != "CODE"]
     )
 
 

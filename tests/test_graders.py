@@ -8,7 +8,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from graders.code_grader import ast_jaccard, grade_code
+from graders import code_grader
+from graders.code_grader import DISABLED_MESSAGE, ast_jaccard, grade_code, run_test
 from graders.diagram_grader import grade_diagram, parse_edges
 from graders.router import grade_answer
 from graders.text_grader import grade_text, split_sentences
@@ -37,6 +38,28 @@ def test_tree_partial_credit():
 
 
 # ------------------------------------------------------------------ CODE
+@pytest.fixture(autouse=True)
+def _enable_code_for_execution_tests(request, monkeypatch):
+    """CODE questions are off by default (public build). The test_code_* tests check the
+    execution engine itself, so they switch it on; every other test sees the real default."""
+    if request.node.name.startswith("test_code_"):
+        monkeypatch.setattr(code_grader, "ENABLE_CODE_QUESTIONS", True)
+
+
+def test_disabled_code_never_executes(monkeypatch):
+    assert code_grader.ENABLE_CODE_QUESTIONS is False  # shipped default
+
+    def boom(*a, **k):
+        raise AssertionError("student code must not be executed")
+
+    monkeypatch.setattr(code_grader.subprocess, "run", boom)
+    for code in [REF_CODE, "", "import os"]:
+        r = grade_code(code, REF_CODE, TESTS, 4)
+        assert (r["score"], r["feedback"]) == (0.0, DISABLED_MESSAGE)
+        assert grade_answer("CODE", code, {"reference_code": REF_CODE, "test_cases": TESTS}, 4)["feedback"] == DISABLED_MESSAGE
+    assert run_test(REF_CODE, TESTS[0]) == (False, DISABLED_MESSAGE)
+
+
 REF_CODE = "import re\n\ndef extract_hashtags(text):\n    return re.findall(r'#\\w+', text)\n"
 TESTS = [
     {"input_code": "extract_hashtags('I love #nlp and #AI')", "expected_output": "['#nlp', '#AI']"},
@@ -192,14 +215,16 @@ def test_db_seed_submit_grade(tmp_path, monkeypatch):
     exams = db.list_exams()
     assert [e["title"] for e in exams] == [db.DEMO_TITLE]
     qs = db.get_questions(exams[0]["id"])
-    assert [q["question_type"] for q in qs] == ["TEXT", "TREE", "CODE", "DIAGRAM"]
+    assert [q["question_type"] for q in qs] == ["TEXT", "TREE", "DIAGRAM"]  # CODE disabled
+    with pytest.raises(ValueError):
+        db.add_question(exams[0]["id"], "CODE", "p", {"reference_code": "", "test_cases": []}, 1)
 
     db.create_submission(exams[0]["id"], "Ada", "R1", {q["id"]: "x" for q in qs})
     assert db.submission_exists(exams[0]["id"], "R1")
     pending = db.get_answers(exams[0]["id"], ungraded_only=True)
-    assert len(pending) == 4
+    assert len(pending) == 3
     db.save_ai_grade(pending[0]["id"], 2.0, 0.5, True, "fb")
     db.override_final_score(pending[0]["id"], 3.0)
     row = db.get_answers(exams[0]["id"])[0]
     assert (row["ai_score"], row["final_score"], row["needs_review"]) == (2.0, 3.0, 0)
-    assert len(db.get_answers(exams[0]["id"], ungraded_only=True)) == 3
+    assert len(db.get_answers(exams[0]["id"], ungraded_only=True)) == 2

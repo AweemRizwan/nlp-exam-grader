@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from database import db_manager as db
+from graders.code_grader import DISABLED_MESSAGE, ENABLE_CODE_QUESTIONS
 
 
 def bracket_status(text: str) -> tuple[bool, str]:
@@ -80,6 +81,9 @@ def render(exam: dict) -> None:
         with st.container(border=True):
             st.markdown(f"**Q{i}. [{q['question_type']}]** · {q['max_marks']:g} marks")
             st.markdown(q["prompt"])
+            if q["question_type"] == "CODE" and not ENABLE_CODE_QUESTIONS:
+                st.info(DISABLED_MESSAGE.split(":")[0] + ".")  # no input, nothing submitted
+                continue
             responses[q["id"]] = WIDGETS[q["question_type"]](q, f"ans_{exam['id']}_{q['id']}")
 
     if st.button("Submit exam", type="primary"):

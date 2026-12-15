@@ -12,6 +12,8 @@ from contextlib import closing, contextmanager
 from pathlib import Path
 from typing import Any, Iterator
 
+from graders.code_grader import ENABLE_CODE_QUESTIONS
+
 DB_PATH: Path = Path(__file__).resolve().parent.parent / "exam_workspace.db"
 
 SCHEMA = """
@@ -92,6 +94,8 @@ def add_question(
     exam_id: int, question_type: str, prompt: str, reference_data: dict | str, max_marks: float
 ) -> int:
     """Add a question. ``reference_data`` may be a dict (stored as JSON) or a JSON string."""
+    if question_type == "CODE" and not ENABLE_CODE_QUESTIONS:
+        raise ValueError("CODE questions are disabled (ENABLE_CODE_QUESTIONS = False).")
     ref = reference_data if isinstance(reference_data, str) else json.dumps(reference_data)
     json.loads(ref)  # reject invalid JSON before it reaches the DB
     with get_conn() as conn:
@@ -233,6 +237,8 @@ def seed_demo_exam() -> None:
     with get_conn() as conn:
         if conn.execute("SELECT 1 FROM exams WHERE title = ?", (DEMO_TITLE,)).fetchone():
             return
-    exam_id = create_exam(DEMO_TITLE, "Pre-loaded sample exam covering all four question types.")
+    exam_id = create_exam(DEMO_TITLE, "Pre-loaded sample exam covering every enabled question type.")
     for qtype, prompt, ref, marks in DEMO_QUESTIONS:
+        if qtype == "CODE" and not ENABLE_CODE_QUESTIONS:
+            continue
         add_question(exam_id, qtype, prompt, ref, marks)

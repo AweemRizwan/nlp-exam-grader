@@ -7,6 +7,7 @@ import pandas as pd
 import streamlit as st
 
 from database import db_manager as db
+from graders.code_grader import DISABLED_MESSAGE, ENABLE_CODE_QUESTIONS
 from graders.router import grade_answer
 from graders.tree_grader import parse_tree
 
@@ -66,7 +67,8 @@ def tab_create(exam: dict | None) -> None:
         return
     st.divider()
     st.subheader(f"Add question to: {exam['title']}")
-    qtype = st.selectbox("Question type", ["TEXT", "TREE", "CODE", "DIAGRAM"])
+    types = ["TEXT", "TREE", "CODE", "DIAGRAM"] if ENABLE_CODE_QUESTIONS else ["TEXT", "TREE", "DIAGRAM"]
+    qtype = st.selectbox("Question type", types)
     prompt = st.text_area("Question prompt", height=80, key="q_prompt")
     marks = st.number_input("Max marks", min_value=0.5, value=4.0, step=0.5)
     ref = _reference_builder(qtype)
@@ -82,6 +84,8 @@ def tab_create(exam: dict | None) -> None:
         st.subheader("Existing questions")
         for i, q in enumerate(questions, 1):
             with st.expander(f"Q{i} [{q['question_type']}] · {q['max_marks']:g} marks — {q['prompt'][:70]}"):
+                if q["question_type"] == "CODE" and not ENABLE_CODE_QUESTIONS:
+                    st.warning(DISABLED_MESSAGE.split(":")[0] + ". Students cannot answer it and it is excluded from totals.")
                 st.json(json.loads(q["reference_data"]))
 
 
@@ -147,7 +151,10 @@ def results_table(exam: dict) -> pd.DataFrame:
         values="final_score", aggfunc="first",
     ).reset_index()
     wide["total"] = df.groupby("submission_id")["final_score"].sum(min_count=1).values
-    wide["max_total"] = sum(q["max_marks"] for q in db.get_questions(exam["id"]))
+    wide["max_total"] = sum(
+        q["max_marks"] for q in db.get_questions(exam["id"])
+        if ENABLE_CODE_QUESTIONS or q["question_type"] != "CODE"
+    )
     wide["percent"] = (wide["total"] / wide["max_total"] * 100).round(1)
     wide["flagged"] = df.groupby("submission_id")["needs_review"].sum().astype(int).values
     return wide.drop(columns="submission_id")

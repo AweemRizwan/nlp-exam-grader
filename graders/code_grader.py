@@ -9,6 +9,11 @@ from typing import Any
 
 from graders import certainty, result
 
+# Public deployments must never run student-submitted Python. Set to True only on a
+# trusted, private machine. UI, DB seeding and this grader all read this one flag.
+ENABLE_CODE_QUESTIONS = False
+DISABLED_MESSAGE = "Not available in the public version: code questions are disabled, so this answer was not run or graded."
+
 BLOCKED_MODULES = {
     "os", "sys", "subprocess", "shutil", "socket",
     "importlib", "ctypes", "multiprocessing", "pathlib", "builtins", "pickle", "signal", "threading",
@@ -67,6 +72,8 @@ def _build_script(student_code: str, input_code: str) -> str:
 
 def run_test(student_code: str, test: dict[str, str]) -> tuple[bool, str]:
     """Run one test case in a separate, isolated interpreter. Returns (passed, detail)."""
+    if not ENABLE_CODE_QUESTIONS:
+        return False, DISABLED_MESSAGE
     script = _build_script(student_code, test["input_code"])
     # ponytail: AST blocklist + subprocess timeout is not a real sandbox; use a container/seccomp
     # jail if exams are ever open to untrusted, adversarial users.
@@ -91,6 +98,8 @@ def grade_code(
     student_code: str, reference_code: str, test_cases: list[dict[str, Any]], max_marks: float
 ) -> dict:
     """Proportional marks for passed tests, plus up to 25% of failed-test marks from AST similarity."""
+    if not ENABLE_CODE_QUESTIONS:
+        return result(0.0, 1.0, DISABLED_MESSAGE)
     if not student_code or not student_code.strip():
         return result(0.0, 1.0, "No answer submitted.")
     try:
